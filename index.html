@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Интерактивная схема заданий и дедлайнов</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --card-hover: #273449;
+    --accent: #38bdf8;
+    --accent2: #a78bfa;
+    --danger: #f87171;
+    --warn: #fbbf24;
+    --ok: #34d399;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --border: #334155;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: radial-gradient(circle at top left, #1e1b4b 0%, var(--bg) 45%);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 32px 20px 60px;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 36px;
+  }
+
+  header h1 {
+    font-size: clamp(1.5rem, 3vw, 2.4rem);
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    margin-bottom: 8px;
+  }
+
+  header p { color: var(--muted); font-size: 0.95rem; }
+
+  /* ---- Панель управления ---- */
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: center;
+    margin-bottom: 28px;
+  }
+
+  .controls input, .controls select {
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 16px;
+    border-radius: 10px;
+    font-size: 0.95rem;
+    outline: none;
+    transition: border-color .2s;
+    min-width: 220px;
+  }
+
+  .controls input:focus, .controls select:focus { border-color: var(--accent); }
+
+  .controls button {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border: none;
+    color: #0f172a;
+    font-weight: 700;
+    padding: 10px 22px;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 0.95rem;
+    transition: transform .15s, box-shadow .15s;
+  }
+
+  .controls button:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(56,189,248,.35); }
+
+  /* ---- Статистика ---- */
+  .stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    justify-content: center;
+    margin-bottom: 32px;
+  }
+
+  .stat {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 24px;
+    text-align: center;
+    min-width: 130px;
+  }
+
+  .stat .num { font-size: 1.7rem; font-weight: 800; color: var(--accent); }
+  .stat .label { font-size: 0.78rem; color: var(--muted); margin-top: 2px; text-transform: uppercase; letter-spacing: .05em; }
+
+  /* ---- Сетка дисциплин ---- */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 20px;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 20px;
+    cursor: pointer;
+    transition: transform .2s, border-color .2s, background .2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    opacity: .7;
+  }
+
+  .card:hover { transform: translateY(-4px); border-color: var(--accent); background: var(--card-hover); }
+
+  .card .teacher {
+    display: inline-block;
+    font-size: 0.75rem;
+    color: var(--accent2);
+    background: rgba(167,139,250,.12);
+    padding: 3px 10px;
+    border-radius: 20px;
+    margin-bottom: 10px;
+  }
+
+  .card h3 {
+    font-size: 1.05rem;
+    margin-bottom: 14px;
+    line-height: 1.35;
+  }
+
+  .card .deadline-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8rem;
+    padding: 5px 12px;
+    border-radius: 20px;
+    font-weight: 600;
+  }
+
+  .deadline-badge.soon { background: rgba(251,191,36,.15); color: var(--warn); }
+  .deadline-badge.overdue { background: rgba(248,113,113,.15); color: var(--danger); }
+  .deadline-badge.future { background: rgba(52,211,153,.15); color: var(--ok); }
+  .deadline-badge.none { background: rgba(148,163,184,.15); color: var(--muted); }
+
+  .card .task-count {
+    position: absolute;
+    top: 16px; right: 16px;
+    background: rgba(56,189,248,.15);
+    color: var(--accent);
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 20px;
+  }
+
+  .card .tasks-preview {
+    margin-top: 12px;
+    font-size: 0.85rem;
+    color: var(--muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  /* ---- Модальное окно ---- */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,.65);
+    backdrop-filter: blur(4px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 100;
+  }
+
+  .modal-overlay.active { display: flex; }
+
+  .modal {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    max-width: 640px;
+    width: 100%;
+    max-height: 85vh;
+    overflow-y: auto;
+    padding: 28px;
+    animation: pop .25s ease;
+  }
+
+  @keyframes pop {
+    from { transform: scale(.94); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  .modal .close {
+    float: right;
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-size: 1.5rem;
+    cursor: pointer;
+    line-height: 1;
+  }
+
+  .modal .close:hover { color: var(--danger); }
+
+  .modal h2 { font-size: 1.25rem; margin-bottom: 4px; padding-right: 30px; }
+  .modal .modal-teacher { color: var(--accent2); font-size: 0.85rem; margin-bottom: 18px; }
+
+  .modal .modal-deadline {
+    background: rgba(56,189,248,.08);
+    border: 1px solid rgba(56,189,248,.25);
+    border-radius: 12px;
+    padding: 12px 16px;
+    margin-bottom: 18px;
+    font-size: 0.9rem;
+  }
+
+  .modal .modal-deadline strong { color: var(--accent); }
+
+  .task-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+
+  .task-list li {
+    background: rgba(15,23,42,.6);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 16px;
+    font-size: 0.9rem;
+    line-height: 1.4;
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+
+  .task-list li .bullet {
+    color: var(--accent);
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .empty-note {
+    color: var(--muted);
+    font-size: 0.9rem;
+    font-style: italic;
+    padding: 12px 0;
+  }
+
+  /* ---- Адаптив ---- */
+  @media (max-width: 600px) {
+    .grid { grid-template-columns: 1fr; }
+    .controls input, .controls select { min-width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📚 Карта заданий и дедлайнов</h1>
+  <p>Интерактивная схема по дисциплинам · нажмите на карточку для подробностей</p>
+</header>
+
+<div class="controls">
+  <input type="text" id="search" placeholder="🔍 Поиск по дисциплине или заданию...">
+  <select id="filter">
+    <option value="all">Все дисциплины</option>
+    <option value="with-deadline">С дедлайном</option>
+    <option value="no-deadline">Без дедлайна</option>
+    <option value="soon">Скоро дедлайн</option>
+  </select>
+  <button id="resetBtn">Сбросить</button>
+</div>
+
+<div class="stats" id="stats"></div>
+
+<div class="grid" id="grid"></div>
+
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal" id="modal"></div>
+</div>
+
+<script>
+/* ============================================================
+   ДАННЫЕ ИЗ ФАЙЛА задания.xlsx
+   ============================================================ */
+const DISCIPLINES = [
+  {
+    discipline: "Методы и технологии",
+    teacher: "Хусаинова",
+    deadline: "2026-12-12",
+    deadlineRaw: "2026-12-12 00:00:00",
+    tasks: [
+      "С помощью ИИ сделать сводку лекций (детская травма, криз и экстренные ситуации, эти лекции, статьи, и новая дисциплина)"
+    ]
+  },
+  {
+    discipline: "Семейная психология детско-родительских отношений",
+    teacher: "Лушпаева",
+    deadline: "2026-12-10",
+    deadlineRaw: "1) 8.12  2) 9.12  3) 10.12",
+    tasks: [
+      "1) Опросники (из zip-файла) — до 8.12",
+      "2) Сообщение с презентацией 5–6 слайдов — до 9.12",
+      "3) Ответы на тест — до 10.12"
+    ]
+  },
+  {
+    discipline: "Супервизия",
+    teacher: "Хусаинова",
+    deadline: null,
+    deadlineRaw: "пока не сказала",
+    tasks: [
+      "Модуль 3",
+      "Итоговый тест"
+    ]
+  },
+  {
+    discipline: "Методы коррекционно-развивающей работы",
+    teacher: "Гилемханова",
+    deadline: null,
+    deadlineRaw: "на экзамене",
+    tasks: [
+      "Задание с характеристиками (на экзамене)"
+    ]
+  },
+  {
+    discipline: "Научно-методологический семинар",
+    teacher: "Файзуллина",
+    deadline: null,
+    deadlineRaw: "—",
+    tasks: [
+      "Дописать лекции (официальных заданий не было)"
+    ]
+  },
+  {
+    discipline: "Научная коммуникация",
+    teacher: "Масалимова",
+    deadline: "2026-12-09",
+    deadlineRaw: "до 9.12",
+    tasks: [
+      "Домашнее задание",
+      "5 тестов — до 9.12"
+    ]
+  },
+  {
+    discipline: "Психологическое консультирование на телефоне доверия",
+    teacher: "Лушпаева",
+    deadline: null,
+    deadlineRaw: "—",
+    tasks: []
+  },
+  {
+    discipline: "Консультирование детей, переживших травму",
+    teacher: "Хусаинова",
+    deadline: null,
+    deadlineRaw: "—",
+    tasks: []
+  }
+];
+
+/* ============================================================
+   УТИЛИТЫ
+   ============================================================ */
+const MONTHS = ['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
+
+function formatDate(iso) {
+  if (!iso) return null;
+  const d = new Date(iso + 'T00:00:00');
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+function daysUntil(iso) {
+  if (!iso) return null;
+  const today = new Date();
+  today.setHours(0,0,0,0);
+  const target = new Date(iso + 'T00:00:00');
+  return Math.round((target - today) / 86400000);
+}
+
+function deadlineStatus(iso) {
+  if (!iso) return { cls: 'none', label: 'Без даты' };
+  const d = daysUntil(iso);
+  if (d < 0) return { cls: 'overdue', label: `Просрочено на ${Math.abs(d)} дн.` };
+  if (d === 0) return { cls: 'soon', label: 'Сегодня!' };
+  if (d <= 7) return { cls: 'soon', label: `Через ${d} дн.` };
+  return { cls: 'future', label: formatDate(iso) };
+}
+
+/* ============================================================
+   РЕНДЕР
+   ============================================================ */
+const gridEl = document.getElementById('grid');
+const statsEl = document.getElementById('stats');
+const searchEl = document.getElementById('search');
+const filterEl = document.getElementById('filter');
+const modalOverlay = document.getElementById('modalOverlay');
+const modalEl = document.getElementById('modal');
+
+function renderStats() {
+  const total = DISCIPLINES.length;
+  const withTasks = DISCIPLINES.filter(d => d.tasks.length > 0).length;
+  const withDeadline = DISCIPLINES.filter(d => d.deadline).length;
+  const soon = DISCIPLINES.filter(d => {
+    if (!d.deadline) return false;
+    const n = daysUntil(d.deadline);
+    return n >= 0 && n <= 7;
+  }).length;
+
+  statsEl.innerHTML = `
+    <div class="stat"><div class="num">${total}</div><div class="label">Дисциплин</div></div>
+    <div class="stat"><div class="num">${withTasks}</div><div class="label">С заданиями</div></div>
+    <div class="stat"><div class="num">${withDeadline}</div><div class="label">С дедлайном</div></div>
+    <div class="stat"><div class="num" style="color:var(--warn)">${soon}</div><div class="label">Скоро дедлайн</div></div>
+  `;
+}
+
+function matchesFilter(d) {
+  const q = searchEl.value.trim().toLowerCase();
+  if (q) {
+    const hay = (d.discipline + ' ' + d.teacher + ' ' + d.tasks.join(' ')).toLowerCase();
+    if (!hay.includes(q)) return false;
+  }
+  const f = filterEl.value;
+  if (f === 'with-deadline' && !d.deadline) return false;
+  if (f === 'no-deadline' && d.deadline) return false;
+  if (f === 'soon') {
+    if (!d.deadline) return false;
+    const n = daysUntil(d.deadline);
+    if (!(n >= 0 && n <= 7)) return false;
+  }
+  return true;
+}
+
+function renderGrid() {
+  const items = DISCIPLINES.filter(matchesFilter);
+  if (items.length === 0) {
+    gridEl.innerHTML = `<p class="empty-note" style="grid-column:1/-1;text-align:center;">Ничего не найдено 😕</p>`;
+    return;
+  }
+  gridEl.innerHTML = items.map((d, i) => {
+    const st = deadlineStatus(d.deadline);
+    const preview = d.tasks.length ? d.tasks.join(' · ') : 'Задания не указаны';
+    return `
+      <div class="card" data-idx="${DISCIPLINES.indexOf(d)}">
+        <span class="teacher">${d.teacher}</span>
+        ${d.tasks.length ? `<span class="task-count">${d.tasks.length} зад.</span>` : ''}
+        <h3>${d.discipline}</h3>
+        <span class="deadline-badge ${st.cls}">📅 ${st.label}</span>
+        <div class="tasks-preview">${preview}</div>
+      </div>
+    `;
+  }).join('');
+
+  gridEl.querySelectorAll('.card').forEach(card => {
+    card.addEventListener('click', () => openModal(+card.dataset.idx));
+  });
+}
+
+function openModal(idx) {
+  const d = DISCIPLINES[idx];
+  const st = deadlineStatus(d.deadline);
+  const tasksHtml = d.tasks.length
+    ? `<ul class="task-list">${d.tasks.map(t => `<li><span class="bullet">▸</span><span>${t}</span></li>`).join('')}</ul>`
+    : `<p class="empty-note">Задания по этой дисциплине пока не указаны.</p>`;
+
+  modalEl.innerHTML = `
+    <button class="close" id="closeModal">✕</button>
+    <h2>${d.discipline}</h2>
+    <div class="modal-teacher">Преподаватель: ${d.teacher}</div>
+    <div class="modal-deadline">
+      <strong>Дедлайн:</strong> ${d.deadlineRaw || '—'}
+      ${d.deadline ? `<br><span class="deadline-badge ${st.cls}" style="margin-top:8px;display:inline-flex;">📅 ${st.label}</span>` : ''}
+    </div>
+    ${tasksHtml}
+  `;
+  modalOverlay.classList.add('active');
+  document.getElementById('closeModal').addEventListener('click', closeModal);
+}
+
+function closeModal() { modalOverlay.classList.remove('active'); }
+
+modalOverlay.addEventListener('click', e => { if (e.target === modalOverlay) closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+searchEl.addEventListener('input', renderGrid);
+filterEl.addEventListener('change', renderGrid);
+document.getElementById('resetBtn').addEventListener('click', () => {
+  searchEl.value = '';
+  filterEl.value = 'all';
+  renderGrid();
+});
+
+/* ============================================================
+   ИНИЦИАЛИЗАЦИЯ
+   ============================================================ */
+renderStats();
+renderGrid();
+</script>
+</body>
+</html>
